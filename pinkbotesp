@@ -1,0 +1,168 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local Characters = workspace:WaitForChild("Characters")
+
+local npcModels = {
+	Characters:WaitForChild("marras"),
+	Characters:WaitForChild("random")
+}
+
+-- ===== ESP =====
+local function getRoot(model)
+	return model:FindFirstChild("HumanoidRootPart")
+		or model:FindFirstChild("Torso")
+		or model:FindFirstChildWhichIsA("BasePart")
+end
+
+local function createESP(model)
+	if model:FindFirstChild("ESP") then return end
+	if not model:IsA("Model") then return end
+
+	local root = getRoot(model)
+	if not root then return end
+	model.PrimaryPart = model.PrimaryPart or root
+
+	local h = Instance.new("Highlight")
+	h.Name = "ESP"
+	h.Adornee = model
+	h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	h.FillColor = Color3.fromRGB(255, 182, 193) -- light pink
+	h.OutlineColor = Color3.fromRGB(255, 220, 230)
+	h.FillTransparency = 0.25
+	h.OutlineTransparency = 0
+	h.Parent = model
+end
+
+local function removeESP(model)
+	local esp = model:FindFirstChild("ESP")
+	if esp then esp:Destroy() end
+end
+
+-- ===== GUI =====
+local gui = Instance.new("ScreenGui")
+gui.Name = "ESPGui"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local container = Instance.new("Frame")
+container.Name = "ESPContainer"
+container.Size = UDim2.fromScale(0.12, 0.055)
+container.Position = UDim2.fromScale(0.05, 0.85)
+container.BackgroundColor3 = Color3.fromRGB(255, 182, 193)
+container.BorderSizePixel = 0
+container.Active = true
+container.Parent = gui
+
+local contCorner = Instance.new("UICorner")
+contCorner.CornerRadius = UDim.new(0.35, 0)
+contCorner.Parent = container
+
+local toggle = Instance.new("TextButton")
+toggle.Name = "Toggle"
+toggle.Size = UDim2.fromScale(1, 1)
+toggle.BackgroundTransparency = 1
+toggle.Text = "ESP: ON"
+toggle.TextScaled = true
+toggle.Font = Enum.Font.GothamBold
+toggle.TextColor3 = Color3.new(1, 1, 1)
+toggle.BorderSizePixel = 0
+toggle.AutoButtonColor = false
+toggle.Active = true
+toggle.Parent = container
+
+local pad = Instance.new("UIPadding")
+pad.PaddingRight = UDim.new(0.12, 0) -- space so text never hits the X
+pad.Parent = toggle
+
+local close = Instance.new("TextButton")
+close.Name = "Close"
+close.AnchorPoint = Vector2.new(1, 0)
+close.Size = UDim2.fromScale(0.14, 0.45) -- small X ✅
+close.Position = UDim2.fromScale(0.98, 0.07)
+close.BackgroundColor3 = Color3.fromRGB(255, 145, 175) -- darker pink
+close.Text = "X"
+close.TextScaled = true
+close.Font = Enum.Font.GothamBold
+close.TextColor3 = Color3.new(1, 1, 1)
+close.BorderSizePixel = 0
+close.AutoButtonColor = true
+close.Active = true
+close.Parent = container
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(1, 0)
+closeCorner.Parent = close
+
+-- ===== TOGGLE LOGIC =====
+local espEnabled = true
+
+local function updateESP()
+	for _, npc in ipairs(npcModels) do
+		if espEnabled then
+			createESP(npc)
+		else
+			removeESP(npc)
+		end
+	end
+end
+
+toggle.MouseButton1Click:Connect(function()
+	espEnabled = not espEnabled
+	toggle.Text = espEnabled and "ESP: ON" or "ESP: OFF"
+	updateESP()
+end)
+
+close.MouseButton1Click:Connect(function()
+	espEnabled = false
+	updateESP()
+	gui:Destroy()
+end)
+
+updateESP()
+
+-- ===== DRAGGING (works even when clicking the text button) =====
+do
+	local dragging = false
+	local dragStartPos
+	local startPos
+
+	local function beginDrag(input)
+		dragging = true
+		dragStartPos = input.Position
+		startPos = container.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+
+	container.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			beginDrag(input)
+		end
+	end)
+
+	toggle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			beginDrag(input)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStartPos
+			container.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
